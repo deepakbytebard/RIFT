@@ -1,0 +1,9 @@
+[package]
+name = "rift-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+rift-core = { path = "../rift-core" }
+rift-transport = { path = "../rift-transport" }
