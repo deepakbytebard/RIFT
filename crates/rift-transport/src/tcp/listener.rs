@@ -1,12 +1,7 @@
-
 use std::io::{Error, ErrorKind, Result};
-use std::net::{
-    SocketAddr,
-    TcpListener as StdTcpListener,
-    TcpStream,
-};
+use std::net::{SocketAddr, TcpListener as StdTcpListener, TcpStream};
 
-use crate::tcp::TcpConfig;
+use crate::tcp::{TcpConfig, TcpConnection};
 
 pub struct TcpListener {
     listeners: Vec<StdTcpListener>,
@@ -34,15 +29,14 @@ impl TcpListener {
     }
 
     /// Accept an incoming connection from a specific listener.
-    pub fn accept(&self, index: usize) -> Result<(TcpStream, SocketAddr)> {
-        let listener = self.listeners.get(index).ok_or_else(|| {
-            Error::new(
-                ErrorKind::InvalidInput,
-                "Invalid listener index",
-            )
-        })?;
+    pub fn accept(&self, index: usize) -> Result<TcpConnection> {
+        let listener = self
+            .listeners
+            .get(index)
+            .ok_or_else(|| Error::new(ErrorKind::InvalidInput, "Invalid listener index"))?;
 
-        listener.accept()
+        let (stream, _) = listener.accept()?;
+        Ok(TcpConnection::new(stream))
     }
 
     /// Return the number of active listening sockets.
@@ -56,11 +50,11 @@ impl TcpListener {
     }
 }
 
-
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::{Read, Write};
+use std::net::TcpStream;
 
     #[test]
     fn should_bind_tcp_listener() {
@@ -75,11 +69,7 @@ mod tests {
 
     #[test]
     fn should_bind_multiple_listeners() {
-        let config = TcpConfig::new(vec![
-            "127.0.0.1:0",
-            "127.0.0.1:0",
-        ])
-        .unwrap();
+        let config = TcpConfig::new(vec!["127.0.0.1:0", "127.0.0.1:0"]).unwrap();
 
         let listener = TcpListener::bind(&config).unwrap();
 
@@ -92,12 +82,10 @@ mod tests {
 
         let listener = TcpListener::bind(&config).unwrap();
 
-        let result = listener.accept(1);
-
-        assert_eq!(
-            result.unwrap_err().kind(),
-            ErrorKind::InvalidInput
-        );
+        assert!(matches!(
+            listener.accept(1),
+            Err(err) if err.kind() == ErrorKind::InvalidInput
+        ));
     }
 
     #[test]
@@ -112,11 +100,48 @@ mod tests {
             TcpStream::connect(address).unwrap();
         });
 
-        let (stream, remote_addr) = listener.accept(0).unwrap();
+        let connection = listener.accept(0).unwrap();
 
-        assert!(remote_addr.port() > 0);
-        assert!(stream.peer_addr().is_ok());
+        assert!(connection.peer_addr().is_ok());
+        assert!(connection.local_addr().is_ok());
 
         client.join().unwrap();
     }
+
+
+#[test]
+fn should_support_bidirectional_communication() {
+    let config = TcpConfig::new(vec!["127.0.0.1:0"]).unwrap();
+
+    let listener = TcpListener::bind(&config).unwrap();
+
+    let address = listener.local_addresses().unwrap()[0];
+
+    // Client thread
+    let client = std::thread::spawn(move || {
+        let mut stream = TcpStream::connect(address).unwrap();
+
+        stream.write_all(b"Hello RIFT").unwrap();
+
+        let mut buffer = [0u8; 12];
+
+        stream.read_exact(&mut buffer).unwrap();
+
+        assert_eq!(&buffer, b"Hello Client");
+    });
+
+    // Server accepts the connection
+    let mut connection = listener.accept(0).unwrap();
+
+    let mut buffer = [0u8; 10];
+
+    connection.read_exact(&mut buffer).unwrap();
+
+    assert_eq!(&buffer, b"Hello RIFT");
+
+    connection.write_all(b"Hello Client").unwrap();
+
+    client.join().unwrap();
+}
+
 }
