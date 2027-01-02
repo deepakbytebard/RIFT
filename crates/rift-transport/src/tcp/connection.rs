@@ -23,22 +23,16 @@ impl TcpConnection {
     }
 
     pub fn set_nodelay(&self, nodelay: bool) -> Result<()> {
-    self.stream.set_nodelay(nodelay)
-}
+        self.stream.set_nodelay(nodelay)
+    }
 
-pub fn set_read_timeout(
-    &self,
-    timeout: Option<std::time::Duration>,
-) -> Result<()> {
-    self.stream.set_read_timeout(timeout)
-}
+    pub fn set_read_timeout(&self, timeout: Option<std::time::Duration>) -> Result<()> {
+        self.stream.set_read_timeout(timeout)
+    }
 
-pub fn set_write_timeout(
-    &self,
-    timeout: Option<std::time::Duration>,
-) -> Result<()> {
-    self.stream.set_write_timeout(timeout)
-}
+    pub fn set_write_timeout(&self, timeout: Option<std::time::Duration>) -> Result<()> {
+        self.stream.set_write_timeout(timeout)
+    }
 }
 
 impl Read for TcpConnection {

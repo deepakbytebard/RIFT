@@ -54,7 +54,7 @@ impl TcpListener {
 mod tests {
     use super::*;
     use std::io::{Read, Write};
-use std::net::TcpStream;
+    use std::net::TcpStream;
 
     #[test]
     fn should_bind_tcp_listener() {
@@ -108,40 +108,38 @@ use std::net::TcpStream;
         client.join().unwrap();
     }
 
+    #[test]
+    fn should_support_bidirectional_communication() {
+        let config = TcpConfig::new(vec!["127.0.0.1:0"]).unwrap();
 
-#[test]
-fn should_support_bidirectional_communication() {
-    let config = TcpConfig::new(vec!["127.0.0.1:0"]).unwrap();
+        let listener = TcpListener::bind(&config).unwrap();
 
-    let listener = TcpListener::bind(&config).unwrap();
+        let address = listener.local_addresses().unwrap()[0];
 
-    let address = listener.local_addresses().unwrap()[0];
+        // Client thread
+        let client = std::thread::spawn(move || {
+            let mut stream = TcpStream::connect(address).unwrap();
 
-    // Client thread
-    let client = std::thread::spawn(move || {
-        let mut stream = TcpStream::connect(address).unwrap();
+            stream.write_all(b"Hello RIFT").unwrap();
 
-        stream.write_all(b"Hello RIFT").unwrap();
+            let mut buffer = [0u8; 12];
 
-        let mut buffer = [0u8; 12];
+            stream.read_exact(&mut buffer).unwrap();
 
-        stream.read_exact(&mut buffer).unwrap();
+            assert_eq!(&buffer, b"Hello Client");
+        });
 
-        assert_eq!(&buffer, b"Hello Client");
-    });
+        // Server accepts the connection
+        let mut connection = listener.accept(0).unwrap();
 
-    // Server accepts the connection
-    let mut connection = listener.accept(0).unwrap();
+        let mut buffer = [0u8; 10];
 
-    let mut buffer = [0u8; 10];
+        connection.read_exact(&mut buffer).unwrap();
 
-    connection.read_exact(&mut buffer).unwrap();
+        assert_eq!(&buffer, b"Hello RIFT");
 
-    assert_eq!(&buffer, b"Hello RIFT");
+        connection.write_all(b"Hello Client").unwrap();
 
-    connection.write_all(b"Hello Client").unwrap();
-
-    client.join().unwrap();
-}
-
+        client.join().unwrap();
+    }
 }
